@@ -31,3 +31,10 @@ func (a AbstractAdapter) Response(ctx *app.RequestContext, vo interface{}) {
 	}
 	resp.Success(resVO.Body())
 }
+
+func (a AbstractAdapter) BindAndValidate(ctx *app.RequestContext, v any) Error {
+	if err := ctx.BindAndValidate(v); err != nil {
+		return NewError(ErrInvalidParams).WithMsg(err.Error())
+	}
+	return nil
+}
