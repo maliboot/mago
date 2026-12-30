@@ -7,6 +7,7 @@ import (
 type AbstractAdapter struct {
 }
 
+// Deprecated: use Rsp instead
 func (a AbstractAdapter) Response(ctx *app.RequestContext, vo interface{}) {
 	resp := NewResponse(ctx)
 	if vo == nil {
@@ -30,6 +31,16 @@ func (a AbstractAdapter) Response(ctx *app.RequestContext, vo interface{}) {
 		return
 	}
 	resp.Success(resVO.Body())
+}
+
+func (a AbstractAdapter) Rsp(ctx *app.RequestContext, vo interface{}, err error) {
+	resp := NewResponse(ctx)
+	if err == nil {
+		resp.Success(vo)
+		return
+	}
+
+	resp.FailureErrorData(err, vo)
 }
 
 func (a AbstractAdapter) BindAndValidate(ctx *app.RequestContext, v any) Error {

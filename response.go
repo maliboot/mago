@@ -18,6 +18,7 @@ type Response interface {
 	FailureMsg(code ErrorCode, msg string)
 	// FailureError 错误响应-根据Error
 	FailureError(err error)
+	FailureErrorData(e error, data interface{})
 }
 
 type response struct {
@@ -45,14 +46,18 @@ func (r *response) FailureMsg(code ErrorCode, msg string) {
 
 // FailureError 错误响应-根据Error
 func (r *response) FailureError(e error) {
+	r.FailureErrorData(e, nil)
+}
+
+func (r *response) FailureErrorData(e error, data interface{}) {
 	var err Error
 	ok := errors.As(e, &err)
 	if ok {
-		r.do(err.Code(), err.Msg(), err.Data())
+		r.do(err.Code(), err.Msg(), data)
 		return
 	}
 	hlog.Error(e)
-	r.Failure(ErrServerError)
+	r.do(ErrServerError, "", data)
 }
 
 func (r *response) do(code ErrorCode, msg string, data interface{}) {

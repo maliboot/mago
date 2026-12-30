@@ -13,8 +13,6 @@ type Error interface {
 	WithMsg(string) Error
 	SetTemplate(name string, value string) Error
 	Error() string
-	Data() interface{}
-	WithData(data interface{}) Error
 }
 
 type errorContext struct {
@@ -22,7 +20,6 @@ type errorContext struct {
 	httpCode int
 	msg      string
 	template sync.Map
-	data     interface{}
 }
 
 func NewError(code ErrorCode) Error {
@@ -49,11 +46,6 @@ func (e *errorContext) WithMsg(msg string) Error {
 	return e
 }
 
-func (e *errorContext) WithData(data interface{}) Error {
-	e.data = data
-	return e
-}
-
 func (e *errorContext) SetTemplate(name string, value string) Error {
 	e.template.Store(name, value)
 	return e
@@ -70,8 +62,4 @@ func (e *errorContext) Msg() string {
 
 func (e *errorContext) Error() string {
 	return e.Msg()
-}
-
-func (e *errorContext) Data() interface{} {
-	return e.data
 }
