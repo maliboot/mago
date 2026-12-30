@@ -79,8 +79,7 @@ func TestRegisterEnqueuesUserRegistered(t *testing.T) {
 	gateway := &fakeUserGateway{}
 	service := &userService{users: gateway, hasher: fakeHasher{}, tasks: queue}
 
-	res := service.Register(context.Background(), &dto.UserAuthRequest{Email: " New@Example.com ", Password: "secret123"})
-	if err := res.Error(); err != nil {
+	if _, err := service.Register(context.Background(), &dto.UserAuthRequest{Email: " New@Example.com ", Password: "secret123"}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 	if gateway.created == nil {
@@ -116,8 +115,7 @@ func TestRegisterSucceedsWhenQueueFails(t *testing.T) {
 	gateway := &fakeUserGateway{}
 	service := &userService{users: gateway, hasher: fakeHasher{}, tasks: queue}
 
-	res := service.Register(context.Background(), &dto.UserAuthRequest{Email: "a@b.com", Password: "secret123"})
-	if err := res.Error(); err != nil {
+	if _, err := service.Register(context.Background(), &dto.UserAuthRequest{Email: "a@b.com", Password: "secret123"}); err != nil {
 		t.Fatalf("队列失败不应影响注册: %v", err)
 	}
 	if gateway.created == nil {
@@ -133,7 +131,7 @@ func TestRegisterWithoutQueue(t *testing.T) {
 	gateway := &fakeUserGateway{}
 	service := &userService{users: gateway, hasher: fakeHasher{}}
 
-	if err := service.Register(context.Background(), &dto.UserAuthRequest{Email: "a@b.com", Password: "secret123"}).Error(); err != nil {
+	if _, err := service.Register(context.Background(), &dto.UserAuthRequest{Email: "a@b.com", Password: "secret123"}); err != nil {
 		t.Fatalf("无队列时注册应成功: %v", err)
 	}
 	if gateway.created == nil {

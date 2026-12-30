@@ -53,35 +53,39 @@ func (m *UserMcp) RegisterTools(srv *sdk.Server) {
 	}, m.sendVerifyCode)
 }
 
-// login 复用 HTTP 入口的入参与出参，只做协议映射。
+// login 复用 HTTP 入口的入参与出参，只做协议映射；service 返回 mago.ViewObject，这里断言回具体 VO。
 func (m *UserMcp) login(ctx context.Context, _ *sdk.CallToolRequest, in dto.UserAuthRequest) (*sdk.CallToolResult, *vo.UserTokenVO, error) {
-	res := m.service.Login(ctx, &in)
-	if err := res.Error(); err != nil {
+	res, err := m.service.Login(ctx, &in)
+	if err != nil {
 		return nil, nil, err
 	}
 
-	return nil, res.Data, nil
+	token, _ := res.(*vo.UserTokenVO)
+
+	return nil, token, nil
 }
 
 // register 成功时没有业务返回值，用空结构体占位。
 func (m *UserMcp) register(ctx context.Context, _ *sdk.CallToolRequest, in dto.UserAuthRequest) (*sdk.CallToolResult, struct{}, error) {
-	res := m.service.Register(ctx, &in)
+	_, err := m.service.Register(ctx, &in)
 
-	return nil, struct{}{}, res.Error()
+	return nil, struct{}{}, err
 }
 
 func (m *UserMcp) me(ctx context.Context, _ *sdk.CallToolRequest, in dto.UserAuthRequest) (*sdk.CallToolResult, *vo.UserVO, error) {
-	res := m.service.Me(ctx, in.UserId)
-	if err := res.Error(); err != nil {
+	res, err := m.service.Me(ctx, in.UserId)
+	if err != nil {
 		return nil, nil, err
 	}
 
-	return nil, res.Data, nil
+	user, _ := res.(*vo.UserVO)
+
+	return nil, user, nil
 }
 
 // sendVerifyCode 复用 HTTP 入口的入参，成功时没有业务返回值。
 func (m *UserMcp) sendVerifyCode(ctx context.Context, _ *sdk.CallToolRequest, in dto.VerifyCodeRequest) (*sdk.CallToolResult, struct{}, error) {
-	res := m.service.SendVerifyCode(ctx, &in)
+	_, err := m.service.SendVerifyCode(ctx, &in)
 
-	return nil, struct{}{}, res.Error()
+	return nil, struct{}{}, err
 }

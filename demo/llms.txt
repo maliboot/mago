@@ -81,6 +81,7 @@
 | 公共 struct 优先 | client 的 dto/vo 优先复用 mago 公共 struct：分页 `mago.PageVO[T]`/`mago.AbstractPageQuery`、ID `mago.IdVO`、布尔 `mago.BoolVO`、空响应 `mago.EmptyVO`，没有才自定义（§18.4） |
 | 分页 | 优先 mago 封装：`mago.AbstractPageQuery` + `AbstractRepository.Paginate` → `mago.PageVO`，禁手写 LIMIT/OFFSET + COUNT（§18.3） |
 | 跨层共用 struct | 被两层及以上引用的 struct（事件、结果、共享视图）优先评估迁入 `client/dto` 或 `client/vo`，共用方只依赖契约包；domain 模型、do、仅组合根消费的装配类型不迁（§18.7） |
+| service 出参 | application 的 Service 方法一律 `(mago.ViewObject, error)`：成功给 `client/vo` 具体 VO（空结果 `nil`），失败给 `nil` + `mago.Error`，禁用 `*mago.VO[T]`；HTTP 入口用 `Rsp(ctx, res, err)` 回写（废弃的 `Response` 不再用），绑定失败回 `nil` + `qry.BindErr()`（§18.8） |
 | adapter 零业务 | 只做绑定/校验/回写；HTTP 与 MCP 共用 `client/dto`、`client/vo` 与同一个 application Service，禁止自造 in/out 类型 |
 | 轻量 CQRS | 读路径 `adapter → application → repository 读方法 → client/vo`，不加载聚合；仅当 domain Gateway 已有可复用方法时才走 domain（§8） |
 | ctx 风格 | 跨层方法（Service、Gateway、repository、端口实现）首参 `context.Context`，一路透传（gorm 用 `WithContext`）；禁止业务代码 `context.Background()`（§16.1） |

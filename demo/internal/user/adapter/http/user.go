@@ -64,7 +64,7 @@ func (h *UserController) Router(routerGroup route.IRoutes, authed route.IRoutes)
 // Login 账号密码登录：凭证校验走 application.LoginByPassword，令牌由 JWT 登录中间件签发（§12.5）。
 func (h *UserController) Login(c context.Context, ctx *app.RequestContext) {
 	if h.passwordLogin == nil {
-		h.Response(ctx, mago.NewVO[mago.EmptyVO](mago.NewError(mago.ErrServerError), nil))
+		h.Rsp(ctx, nil, mago.NewError(mago.ErrServerError))
 		return
 	}
 
@@ -76,12 +76,12 @@ func (h *UserController) Register(c context.Context, ctx *app.RequestContext) {
 	var qry dto.UserAuthRequest
 	err := ctx.Bind(&qry)
 	if err != nil {
-		h.Response(ctx, qry.BindErr())
+		h.Rsp(ctx, nil, qry.BindErr())
 		return
 	}
 
-	res := h.service.Register(c, &qry)
-	h.Response(ctx, res)
+	res, err := h.service.Register(c, &qry)
+	h.Rsp(ctx, res, err)
 }
 
 // EmailCodeLogin 邮箱 + 验证码登录：凭证校验走 application，令牌签发与响应交 JWT 中间件（§12.5）。
@@ -106,9 +106,15 @@ func (h *UserController) loginByPassword(c context.Context, ctx *app.RequestCont
 		qry.IsExtendExpire = true
 	}
 
-	res := h.service.LoginByPassword(c, &qry)
-	if err := res.Error(); err != nil {
+	res, err := h.service.LoginByPassword(c, &qry)
+	if err != nil {
 		return nil, err
+	}
+
+	// service 出参是 mago.ViewObject，登录载荷需要具体主体字段，在入口断言回 VO。
+	subject, ok := res.(*vo.LoginSubjectVO)
+	if !ok {
+		return nil, mago.NewError(mago.ErrServerError)
 	}
 
 	ttl := application.DefaultTokenTTL
@@ -116,7 +122,7 @@ func (h *UserController) loginByPassword(c context.Context, ctx *app.RequestCont
 		ttl = application.ExtendTokenTTL
 	}
 
-	return config.LoginResult{Claims: subjectClaims(res.Data), TTL: ttl}, nil
+	return config.LoginResult{Claims: subjectClaims(subject), TTL: ttl}, nil
 }
 
 // loginByEmailCode 把登录主体转成令牌载荷；载荷规则（透传）、有效期与成功响应都在中间件侧。
@@ -126,12 +132,17 @@ func (h *UserController) loginByEmailCode(c context.Context, ctx *app.RequestCon
 		return nil, mago.NewError(mago.ErrInvalidParams).WithMsg("请检查请求 json 格式、字段类型是否正确")
 	}
 
-	res := h.service.LoginByEmailCode(c, &qry)
-	if err := res.Error(); err != nil {
+	res, err := h.service.LoginByEmailCode(c, &qry)
+	if err != nil {
 		return nil, err
 	}
 
-	return config.LoginResult{Claims: subjectClaims(res.Data), TTL: application.DefaultTokenTTL}, nil
+	subject, ok := res.(*vo.LoginSubjectVO)
+	if !ok {
+		return nil, mago.NewError(mago.ErrServerError)
+	}
+
+	return config.LoginResult{Claims: subjectClaims(subject), TTL: application.DefaultTokenTTL}, nil
 }
 
 // subjectClaims 是两种登录共用的载荷组装：身份键 id 必须与 JWTAuth.IdentityKey() 一致。
@@ -149,22 +160,22 @@ func (h *UserController) SendVerifyCode(c context.Context, ctx *app.RequestConte
 	var qry dto.VerifyCodeRequest
 	err := ctx.Bind(&qry)
 	if err != nil {
-		h.Response(ctx, qry.BindErr())
+		h.Rsp(ctx, nil, qry.BindErr())
 		return
 	}
 
-	res := h.service.SendVerifyCode(c, &qry)
-	h.Response(ctx, res)
+	res, err := h.service.SendVerifyCode(c, &qry)
+	h.Rsp(ctx, res, err)
 }
 
 // Me 按路径参数中的用户 ID 查询详情
 func (h *UserController) Me(c context.Context, ctx *app.RequestContext) {
 	id, err := strconv.ParseUint(ctx.Param("id"), 10, 64)
 	if err != nil || id == 0 {
-		h.Response(ctx, mago.NewVO[vo.UserVO](mago.NewError(mago.ErrInvalidParams).WithMsg("用户ID非法"), nil))
+		h.Rsp(ctx, nil, mago.NewError(mago.ErrInvalidParams).WithMsg("用户ID非法"))
 		return
 	}
 
-	res := h.service.Me(c, uint(id))
-	h.Response(ctx, res)
+	res, err := h.service.Me(c, uint(id))
+	h.Rsp(ctx, res, err)
 }

@@ -11,6 +11,7 @@ import (
 
 	"tests/internal/user/application"
 	"tests/internal/user/client/enum"
+	"tests/internal/user/client/vo"
 )
 
 // JWTAuth 是本上下文的 JWT 扩展实现：身份键、动态作废规则与登录成功响应字段都在这里。
@@ -42,12 +43,14 @@ func (a *JWTAuth) ValidateIdentity(ctx context.Context, identityVal string) bool
 		return false
 	}
 
-	res := a.service.Me(ctx, uint(id))
-	if res.Error() != nil || res.Data == nil {
+	res, err := a.service.Me(ctx, uint(id))
+	if err != nil {
 		return false
 	}
 
-	return res.Data.Status == enum.UserStatusActive
+	user, ok := res.(*vo.UserVO)
+
+	return ok && user != nil && user.Status == enum.UserStatusActive
 }
 
 // ResponseWrapper 非登录类成功响应（如退出登录）走统一响应格式。

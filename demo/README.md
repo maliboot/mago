@@ -185,7 +185,7 @@ demo/
 | `cmd/<app>/` | 进程入口：唯一的 `main()`，负责命令行参数、加载配置、汇总 Server 成 `mago.App` 并 `Run`；不放单个组件的构造 |
 | `internal/<ctx>/adapter/` | 入口适配器，按协议分子目录（`http/`、`mcp/`、`mq/`、`job/`），文件按业务对象命名 |
 | `internal/<ctx>/client/` | 跨模块契约：`api/` 接口、`dto/`、`vo/`、`enum/`、`constant/`（adapter 与 application 共享的常量，如队列任务名）、`error.go` 错误码；跨层共用的 struct 优先评估迁入此处（§18.7） |
-| `internal/<ctx>/application/` | 用例编排、实现 `client/api` 的接口 |
+| `internal/<ctx>/application/` | 用例编排、实现 `client/api` 的接口；Service 方法出参统一 `(mago.ViewObject, error)`（§18.8） |
 | `internal/<ctx>/domain/` | 聚合、实体、值对象、领域服务、领域错误、出站端口（单端口 `gateway.go`，多端口 `gateway/` 子包） |
 | `internal/<ctx>/infrastructure/` | `repository/` 一个 DO 一个 repository（读写都在这里，嵌入 `mago.AbstractRepository`）、`do/` 数据对象、`convertor/`、`util/` 无 DO 的纯工具类（第 18 章） |
 | `internal/<ctx>/adapter/script/` | 数据迁移与修数入口：可重复的逻辑写 `infrastructure/repository/migration.go`，脚本只做装配与触发（如 `seeduser/main.go`）；一次性修数用 `上下文_说明_日期.sql` |
@@ -760,7 +760,7 @@ Controller 负责：
 2. 解析和校验输入。
 3. 将请求转换为 `client/dto` 的 Request。
 4. 调用 application Service。
-5. 将结果转换为 Response。
+5. 用 `Rsp(ctx, res, err)` 统一回写响应（见 §18.8）。
 6. 处理协议层错误和状态码。
 
 Controller 不直接操作数据库，也不承载核心业务规则。
@@ -828,12 +828,15 @@ func (m *UserMcp) RegisterTools(srv *sdk.Server) {
 
 // handler：入参复用 dto，出参复用 vo，业务错误直接返回 error（SDK 转成 isError）
 func (m *UserMcp) login(ctx context.Context, _ *sdk.CallToolRequest, in dto.UserAuthRequest) (*sdk.CallToolResult, *vo.UserTokenVO, error) {
-    res := m.service.Login(ctx, &in)
-    if err := res.Error(); err != nil {
+    res, err := m.service.Login(ctx, &in)
+    if err != nil {
         return nil, nil, err
     }
 
-    return nil, res.Data, nil
+    // service 出参是 mago.ViewObject，入口断言回具体 VO 交给 SDK 序列化
+    token, _ := res.(*vo.UserTokenVO)
+
+    return nil, token, nil
 }
 ```
 
@@ -2268,6 +2271,13 @@ func (r *User) Page(ctx context.Context, q dto.UserPageQuery) (*mago.PageVO[vo.U
 | `MigrationResultVO` | repository（产出）↔ adapter/script（消费） | `client/vo/migrationresultvo.go` |
 | `domain.User` | application ↔ infrastructure/convertor | 留 domain（领域模型，非契约） |
 | `Route` / `JWTAuth` | adapter/http ↔ conf（组合根） | 留 adapter/http（装配类型） |
+
+### 18.8 application 出参与活动参数，adapter 用 Rsp 回写
+
+1. `application` 的 Service 方法出参一律 `(mago.ViewObject, error)`：成功返回 `client/vo` 里的具体 VO（或空结果时 `nil`），失败返回 `nil` + 错误（`mago.Error`），两者不同时给。禁止再用 `*mago.VO[T]` 打包出参——那是 `Response` 时代的过渡壳，Go 惯用双返回值即可表达。
+2. HTTP 入口统一用 `AbstractAdapter.Rsp(ctx, res, err)` 回写：`err == nil` 走成功响应，否则按 `mago.Error` 的码/文案回失败响应（错误也可携带 data）。已废弃的 `Response(ctx, vo)` 不再使用。
+3. 入口需要具体 VO 字段（如 JWT 载荷）时在 adapter 断言回类型：`subject, ok := res.(*vo.LoginSubjectVO)`；断言失败按 `ErrServerError` 处理，不允许 application 感知入口协议。
+4. 绑定失败走 `dto.BindErr()`（返回 `mago.Error`）：`h.Rsp(ctx, nil, qry.BindErr())`。
 
 ---
 

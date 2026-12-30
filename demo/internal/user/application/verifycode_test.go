@@ -63,8 +63,7 @@ func TestSendVerifyCode(t *testing.T) {
 	store := &fakeCodeStore{}
 	service := newServiceForTest(sender, store)
 
-	res := service.SendVerifyCode(context.Background(), &dto.VerifyCodeRequest{Email: "  User@Example.COM "})
-	if err := res.Error(); err != nil {
+	if _, err := service.SendVerifyCode(context.Background(), &dto.VerifyCodeRequest{Email: "  User@Example.COM "}); err != nil {
 		t.Fatalf("SendVerifyCode: %v", err)
 	}
 
@@ -83,8 +82,7 @@ func TestSendVerifyCodeRejectsEmptyEmail(t *testing.T) {
 	sender := &fakeCodeSender{}
 	service := newServiceForTest(sender, &fakeCodeStore{})
 
-	res := service.SendVerifyCode(context.Background(), &dto.VerifyCodeRequest{Email: "   "})
-	if res.Error() == nil {
+	if _, err := service.SendVerifyCode(context.Background(), &dto.VerifyCodeRequest{Email: "   "}); err == nil {
 		t.Fatal("空邮箱应返回错误")
 	}
 	if sender.code != "" {

@@ -19,53 +19,44 @@ import (
 // fakeService 是 application.Service 的测试替身，避免依赖数据库与配置。
 type fakeService struct{}
 
-func (fakeService) Login(_ context.Context, req *dto.UserAuthRequest) *mago.VO[vo.UserTokenVO] {
+func (fakeService) Login(_ context.Context, req *dto.UserAuthRequest) (mago.ViewObject, error) {
 	if req.Password != "secret" {
-		return mago.NewVO[vo.UserTokenVO](
-			mago.NewError(mago.ErrAuthLoginFailed).WithMsg("用户不存在或密码错误"),
-			nil,
-		)
+		return nil, mago.NewError(mago.ErrAuthLoginFailed).WithMsg("用户不存在或密码错误")
 	}
 
-	return mago.NewVO[vo.UserTokenVO](nil, vo.NewUserTokenVO("token-1", "2026-11-10 12:00:00"))
+	return vo.NewUserTokenVO("token-1", "2026-11-10 12:00:00"), nil
 }
 
-func (fakeService) LoginByPassword(_ context.Context, req *dto.UserAuthRequest) *mago.VO[vo.LoginSubjectVO] {
+func (fakeService) LoginByPassword(_ context.Context, req *dto.UserAuthRequest) (mago.ViewObject, error) {
 	if req.Password != "secret" {
-		return mago.NewVO[vo.LoginSubjectVO](
-			mago.NewError(mago.ErrAuthLoginFailed).WithMsg("用户不存在或密码错误"),
-			nil,
-		)
+		return nil, mago.NewError(mago.ErrAuthLoginFailed).WithMsg("用户不存在或密码错误")
 	}
 
-	return mago.NewVO[vo.LoginSubjectVO](nil, vo.NewLoginSubjectVO(1, req.Email, 1))
+	return vo.NewLoginSubjectVO(1, req.Email, 1), nil
 }
 
-func (fakeService) LoginByEmailCode(_ context.Context, req *dto.EmailCodeLoginRequest) *mago.VO[vo.LoginSubjectVO] {
+func (fakeService) LoginByEmailCode(_ context.Context, req *dto.EmailCodeLoginRequest) (mago.ViewObject, error) {
 	if req.Code != "secret" {
-		return mago.NewVO[vo.LoginSubjectVO](
-			mago.NewError(mago.ErrAuthLoginFailed).WithMsg("验证码错误或已过期"),
-			nil,
-		)
+		return nil, mago.NewError(mago.ErrAuthLoginFailed).WithMsg("验证码错误或已过期")
 	}
 
-	return mago.NewVO[vo.LoginSubjectVO](nil, vo.NewLoginSubjectVO(1, req.Email, 1))
+	return vo.NewLoginSubjectVO(1, req.Email, 1), nil
 }
 
-func (fakeService) Register(context.Context, *dto.UserAuthRequest) *mago.VO[mago.EmptyVO] {
-	return mago.NewVO[mago.EmptyVO](nil, nil)
+func (fakeService) Register(context.Context, *dto.UserAuthRequest) (mago.ViewObject, error) {
+	return nil, nil
 }
 
-func (fakeService) SendVerifyCode(_ context.Context, req *dto.VerifyCodeRequest) *mago.VO[mago.EmptyVO] {
+func (fakeService) SendVerifyCode(_ context.Context, req *dto.VerifyCodeRequest) (mago.ViewObject, error) {
 	if req.Email == "" {
-		return mago.NewVO[mago.EmptyVO](mago.NewError(mago.ErrInvalidParams).WithMsg("邮箱不能为空"), nil)
+		return nil, mago.NewError(mago.ErrInvalidParams).WithMsg("邮箱不能为空")
 	}
 
-	return mago.NewVO[mago.EmptyVO](nil, nil)
+	return nil, nil
 }
 
-func (fakeService) Me(context.Context, uint) *mago.VO[vo.UserVO] {
-	return mago.NewVO[vo.UserVO](nil, vo.NewUserVO("a@b.com", enum.UserStatusActive))
+func (fakeService) Me(context.Context, uint) (mago.ViewObject, error) {
+	return vo.NewUserVO("a@b.com", enum.UserStatusActive), nil
 }
 
 // newTestEngine 在测试内自建协议引擎：引擎属于 conf/server，adapter 测试不反向依赖装配层。

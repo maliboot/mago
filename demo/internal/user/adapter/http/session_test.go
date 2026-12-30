@@ -32,45 +32,45 @@ func newStubService() *stubService {
 	return &stubService{codes: make(map[string]string), active: true}
 }
 
-func (s *stubService) Login(context.Context, *dto.UserAuthRequest) *mago.VO[vo.UserTokenVO] {
-	return mago.NewVO[vo.UserTokenVO](nil, vo.NewUserTokenVO("password-token", "2026-11-10 12:00:00"))
+func (s *stubService) Login(context.Context, *dto.UserAuthRequest) (mago.ViewObject, error) {
+	return vo.NewUserTokenVO("password-token", "2026-11-10 12:00:00"), nil
 }
 
-func (s *stubService) LoginByPassword(_ context.Context, req *dto.UserAuthRequest) *mago.VO[vo.LoginSubjectVO] {
+func (s *stubService) LoginByPassword(_ context.Context, req *dto.UserAuthRequest) (mago.ViewObject, error) {
 	if req.Password != "secret" {
-		return mago.NewVO[vo.LoginSubjectVO](mago.NewError(mago.ErrAuthLoginFailed).WithMsg("邮箱或密码错误"), nil)
+		return nil, mago.NewError(mago.ErrAuthLoginFailed).WithMsg("邮箱或密码错误")
 	}
 
-	return mago.NewVO[vo.LoginSubjectVO](nil, vo.NewLoginSubjectVO(1, req.Email, 1))
+	return vo.NewLoginSubjectVO(1, req.Email, 1), nil
 }
 
-func (s *stubService) SendVerifyCode(_ context.Context, req *dto.VerifyCodeRequest) *mago.VO[mago.EmptyVO] {
+func (s *stubService) SendVerifyCode(_ context.Context, req *dto.VerifyCodeRequest) (mago.ViewObject, error) {
 	if req.Email == "" {
-		return mago.NewVO[mago.EmptyVO](mago.NewError(mago.ErrInvalidParams).WithMsg("邮箱不能为空"), nil)
+		return nil, mago.NewError(mago.ErrInvalidParams).WithMsg("邮箱不能为空")
 	}
 	// 假发信：验证码直接留在内存里，用例随后用它登录。
 	s.codes[req.Email] = "123456"
 
-	return mago.NewVO[mago.EmptyVO](nil, nil)
+	return nil, nil
 }
 
-func (s *stubService) LoginByEmailCode(_ context.Context, req *dto.EmailCodeLoginRequest) *mago.VO[vo.LoginSubjectVO] {
+func (s *stubService) LoginByEmailCode(_ context.Context, req *dto.EmailCodeLoginRequest) (mago.ViewObject, error) {
 	if code, ok := s.codes[req.Email]; !ok || code != req.Code {
-		return mago.NewVO[vo.LoginSubjectVO](mago.NewError(mago.ErrAuthLoginFailed).WithMsg("验证码错误或已过期"), nil)
+		return nil, mago.NewError(mago.ErrAuthLoginFailed).WithMsg("验证码错误或已过期")
 	}
 	delete(s.codes, req.Email)
 
-	return mago.NewVO[vo.LoginSubjectVO](nil, vo.NewLoginSubjectVO(1, req.Email, 1))
+	return vo.NewLoginSubjectVO(1, req.Email, 1), nil
 }
 
-func (s *stubService) Register(context.Context, *dto.UserAuthRequest) *mago.VO[mago.EmptyVO] {
-	return mago.NewVO[mago.EmptyVO](nil, nil)
+func (s *stubService) Register(context.Context, *dto.UserAuthRequest) (mago.ViewObject, error) {
+	return nil, nil
 }
 
-func (s *stubService) Me(_ context.Context, userID uint) *mago.VO[vo.UserVO] {
+func (s *stubService) Me(_ context.Context, userID uint) (mago.ViewObject, error) {
 	s.meCalls++
 	if userID != 1 {
-		return mago.NewVO[vo.UserVO](mago.NewError(mago.ErrUriNotFound).WithMsg("用户不存在"), nil)
+		return nil, mago.NewError(mago.ErrUriNotFound).WithMsg("用户不存在")
 	}
 
 	status := enum.UserStatusDisabled
@@ -78,7 +78,7 @@ func (s *stubService) Me(_ context.Context, userID uint) *mago.VO[vo.UserVO] {
 		status = enum.UserStatusActive
 	}
 
-	return mago.NewVO[vo.UserVO](nil, vo.NewUserVO("stone@example.com", status))
+	return vo.NewUserVO("stone@example.com", status), nil
 }
 
 // newSessionEngine 装配与组合根一致的登录链路：JWTConf（含业务扩展）+ 控制器 + 路由分组。
