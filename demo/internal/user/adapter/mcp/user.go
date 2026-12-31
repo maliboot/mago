@@ -73,7 +73,7 @@ func (m *UserMcp) register(ctx context.Context, _ *sdk.CallToolRequest, in dto.U
 }
 
 func (m *UserMcp) me(ctx context.Context, _ *sdk.CallToolRequest, in dto.UserAuthRequest) (*sdk.CallToolResult, *vo.UserVO, error) {
-	res, err := m.service.Me(ctx, in.UserId)
+	res, err := m.service.Me(ctx, in.UID)
 	if err != nil {
 		return nil, nil, err
 	}

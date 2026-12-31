@@ -165,6 +165,94 @@ func TestTokenGeneratorRejectsMissingIdentity(t *testing.T) {
 	}
 }
 
+// 中间件认证通过后应把载荷整体注入 query（__key__），覆盖客户端伪造的同名键；
+// 复杂载荷（数组/对象）不进 query，改用 ClaimsOf 读原件。
+func TestMiddlewareInjectsClaimsToQuery(t *testing.T) {
+	conf := newJWTConf(&fakeUser{identityKey: "id"})
+
+	token, _, err := conf.TokenGeneratorWithTTL(map[string]interface{}{
+		"id":    42,
+		"sub":   "stone@example.com",
+		"ver":   3,
+		"roles": []interface{}{"admin", "ops"},
+	}, time.Hour)
+	if err != nil {
+		t.Fatalf("签发失败: %v", err)
+	}
+
+	engine := newEngine()
+	authed := engine.Group("/", conf.MiddlewareFunc())
+	authed.GET("/me", func(_ context.Context, c *app.RequestContext) {
+		injected := map[string]string{
+			"__id__":    string(c.QueryArgs().Peek("__id__")),
+			"__sub__":   string(c.QueryArgs().Peek("__sub__")),
+			"__ver__":   string(c.QueryArgs().Peek("__ver__")),
+			"__uid__":   string(c.QueryArgs().Peek("__uid__")),
+			"__exp__":   string(c.QueryArgs().Peek("__exp__")),
+			"__roles__": string(c.QueryArgs().Peek("__roles__")),
+		}
+		roles, _ := ClaimsOf(c)["roles"].([]interface{})
+		sub, _ := ClaimValue(c, "sub")
+		c.JSON(http.StatusOK, map[string]interface{}{
+			"query":    injected,
+			"roles":    len(roles),
+			"sub":      sub,
+			"rawQuery": c.QueryArgs().String(),
+		})
+	})
+
+	// 客户端伪造 __sub__/__uid__/__roles__，都必须被令牌载荷覆盖或压不掉。
+	w := ut.PerformRequest(engine, http.MethodGet,
+		"/me?__sub__=hacked&__uid__=hacked&__roles__=superuser", nil,
+		ut.Header{Key: "Authorization", Value: "Bearer " + token})
+	if w.Code != http.StatusOK {
+		t.Fatalf("请求失败 code=%d body=%s", w.Code, w.Body.String())
+	}
+
+	var resp struct {
+		Query    map[string]string `json:"query"`
+		Roles    int               `json:"roles"`
+		Sub      string            `json:"sub"`
+		RawQuery string            `json:"rawQuery"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("响应解析失败: %v body=%s", err, w.Body.String())
+	}
+	if resp.Query["__sub__"] != "stone@example.com" {
+		t.Fatalf("__sub__ 未被载荷覆盖伪造值: %q", resp.Query["__sub__"])
+	}
+	if resp.Query["__uid__"] != "42" || resp.Query["__id__"] != "42" {
+		t.Fatalf("身份注入不对: %v", resp.Query)
+	}
+	if resp.Query["__ver__"] != "3" {
+		t.Fatalf("__ver__ = %q，期望 3", resp.Query["__ver__"])
+	}
+	if resp.Query["__exp__"] != "" {
+		t.Fatal("保留键 exp 不应注入")
+	}
+	if resp.Query["__roles__"] != "" || strings.Contains(resp.RawQuery, "__roles__") {
+		t.Fatalf("复杂载荷不应字符串化进 query: %s", resp.RawQuery)
+	}
+	if resp.Roles != 2 {
+		t.Fatalf("ClaimsOf 应读回完整 roles，实际 %d", resp.Roles)
+	}
+	if resp.Sub != "stone@example.com" {
+		t.Fatalf("ClaimValue 读取不对: %q", resp.Sub)
+	}
+
+	// 未经认证的请求：ClaimsOf 返回空载荷而不是 panic。
+	plain := newEngine()
+	plain.GET("/anon", func(_ context.Context, c *app.RequestContext) {
+		if len(ClaimsOf(c)) != 0 {
+			t.Error("未认证请求不应有载荷")
+		}
+		c.JSON(http.StatusOK, "ok")
+	})
+	if w := ut.PerformRequest(plain, http.MethodGet, "/anon", nil); w.Code != http.StatusOK {
+		t.Fatalf("匿名请求失败: %d", w.Code)
+	}
+}
+
 // 问题 1：中间件侧能读到 identity（数字型不 panic）与其它 claims；身份缺失不放行。
 func TestMiddlewareIdentityAndClaims(t *testing.T) {
 	conf := newJWTConf(&fakeUser{identityKey: "id"})

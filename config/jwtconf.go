@@ -22,6 +22,9 @@ const (
 
 	// defaultIdentityKey 未指定 IdentityKey 时使用的身份键。
 	defaultIdentityKey = "id"
+
+	// uidQueryKey 身份别名：与身份键注入同值，兼容 AbstractDTO 与存量绑定写法。
+	uidQueryKey = "__uid__"
 )
 
 type JWTUser interface {
@@ -217,6 +220,27 @@ func (j *JWTConf) Identity(ctx context.Context, c *app.RequestContext) (string, 
 	return ClaimString(j.Claims(ctx, c), j.identityKey())
 }
 
+// ClaimsOf 取当前请求令牌的完整载荷（认证中间件通过后由 hertz-jwt 写入）；
+// 不依赖 JWTConf 实例，适合 handler / 中间件直接读取复杂载荷（对象、数组）。
+// 未经认证返回空载荷，不会 panic。
+func ClaimsOf(c *app.RequestContext) jwt.MapClaims {
+	v, exists := c.Get("JWT_PAYLOAD")
+	if !exists {
+		return jwt.MapClaims{}
+	}
+	claims, ok := v.(jwt.MapClaims)
+	if !ok {
+		return jwt.MapClaims{}
+	}
+
+	return claims
+}
+
+// ClaimValue 从当前请求载荷读取单个标量值（字符串形态，兼容数字 claim）。
+func ClaimValue(c *app.RequestContext, key string) (string, bool) {
+	return ClaimString(ClaimsOf(c), key)
+}
+
 // ClaimString 把载荷值转成字符串，兼容 JSON 解码后的 float64、json.Number 与各整型。
 func ClaimString(claims map[string]interface{}, key string) (string, bool) {
 	return claimString(claims[key])
@@ -281,6 +305,28 @@ func claimString(value interface{}) (string, bool) {
 	return "", false
 }
 
+// injectClaims 把令牌载荷注入 query 参数，方便 DTO 用 `query:"__key__"` 无侵入绑定：
+// 标量值以 __key__ 写入，并直接覆盖客户端自带的同名键（Add 会让伪造值排在第一个被绑定，禁用）；
+// exp/orig_iat 是框架保留键不注入；对象/数组等复杂值不做字符串化（会失真），
+// 同时删除客户端可能伪造的同名键，原件一律用 ClaimsOf 读取。
+// 返回载荷本身，调用方免二次提取。
+func injectClaims(ctx context.Context, c *app.RequestContext) jwt.MapClaims {
+	claims := jwt.ExtractClaims(ctx, c)
+	for key, val := range claims {
+		if key == claimExp || key == claimOrigIat {
+			continue
+		}
+		param := "__" + key + "__"
+		if s, ok := claimString(val); ok {
+			c.QueryArgs().Set(param, s)
+		} else {
+			c.QueryArgs().Del(param)
+		}
+	}
+
+	return claims
+}
+
 func (j *JWTConf) jwtMiddlewareInit() (*jwt.HertzJWTMiddleware, error) {
 	identityKey := j.identityKey()
 
@@ -338,17 +384,18 @@ func (j *JWTConf) jwtMiddlewareInit() (*jwt.HertzJWTMiddleware, error) {
 			}
 
 			// 此处引入动态用户校验：JWTValidator 带 ctx（可查库/缓存），Validate 兼容老实现。
+			// 载荷先整体注入 query（__key__，覆盖客户端伪造值），DTO 可直接绑定；__uid__ 是身份别名。
+			claims := injectClaims(ctx, c)
+			if identity, ok := ClaimString(claims, j.identityKey()); ok {
+				c.QueryArgs().Set(uidQueryKey, identity)
+			}
+
 			if j.user != nil {
 				if validator, hasValidator := j.user.(JWTValidator); hasValidator {
 					return validator.ValidateIdentity(ctx, v)
 				}
 				if validate := j.user.Validate(); validate != nil {
 					return validate(v)
-				}
-
-				// 方便无侵入参数绑定
-				if key := j.identityKey(); key != "" {
-					c.QueryArgs().Add("__"+key+"__", v)
 				}
 			}
 

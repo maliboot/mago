@@ -1706,7 +1706,8 @@ JWT 中间件在框架 `config.JWTConf`（通过 `c.Server.Http.JWT["<分组>"]`
 | 登录方式 | 默认「用户名 + 密码」（`JWTUser.Login`）。其它方式两种挂法：① `JWTUser` 实现 `config.JWTAuthenticator`，由它按请求内容分派（邮箱+验证码 / 手机+短信 / 第三方回调）；② 每种方式一条登录路由，用 `jwtConf.LoginHandlerWith(fn)` 生成，载荷规则、有效期、Cookie、登录响应与 401 包装全部复用默认登录。回调返回 `map` 即载荷；要「同一入口按请求决定时长」（如延长登录）就返回 `config.LoginResult{Claims, TTL}` |
 | 成功响应 | 默认只有 `{token, expire}`。自定义字段两种挂法：`JWTUser` 实现 `config.JWTLoginResponder`（`LoginResponse(ctx, c, token, expireAt, claims)`），或启动期 `jwtConf.SetLoginResponder(fn)` 覆盖；`claims` 是本次令牌的完整载荷，可直接回带 `userId`/`sub`。优先级：`SetLoginResponder` > `JWTLoginResponder` > `ResponseWrapper` |
 | 签发 | `TokenGeneratorWithTTL(claims, ttl)` 按次指定有效期（并发安全）；`TokenGenerator(claims)` 用配置里的 `timeout`；登录入口固定 TTL 用 `LoginHandlerWithTTL(fn, ttl)`，按请求变 TTL 用回调返回 `LoginResult{TTL}`。禁「先 `SetTimeout` 再签发」——那是改共享中间件 |
-| 读取 | handler 里 `jwtConf.Claims(ctx, c)` 取完整载荷、`jwtConf.Identity(ctx, c)` 取身份值；单个载荷值用 `config.ClaimString` / `config.ClaimInt64`（兼容 JSON 数字解出的 `float64`） |
+| 读取 | handler 里 `jwtConf.Claims(ctx, c)` 取完整载荷、`jwtConf.Identity(ctx, c)` 取身份值；不想依赖 `jwtConf` 实例时用包级 `config.ClaimsOf(c)` / `config.ClaimValue(c, key)`；单个载荷值用 `config.ClaimString` / `config.ClaimInt64`（兼容 JSON 数字解出的 `float64`） |
+| 入口注入 | 认证通过后，载荷标量值按 `__key__` 注入 query（如 `sub` → `__sub__`），DTO 用 `query:"__key__"` 即可无侵入绑定；注入用 **Set 覆盖**客户端自带的同名键（防伪造），`exp`/`orig_iat` 保留键不注入，复杂载荷（对象/数组）不进 query 且其同名键会被删除（防压位伪造），原件用 `ClaimsOf` 读。身份键固定带 `__uid__` 别名（`mago.AbstractDTO.UID` 绑它） |
 | 身份校验 | 签发与登录都校验载荷含 `IdentityKey()` 的值，缺身份直接失败；中间件侧身份缺失或 `Validate()` 返回 false 一律拒绝，不再放行空身份 |
 
 约束：

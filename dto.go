@@ -1,7 +1,7 @@
 package mago
 
 type AbstractDTO struct {
-	UserId    uint   `json:"userId,omitempty" query:"__id__"`
+	UID       uint   `json:"userId,omitempty" query:"__uid__"`
 	RequestId string `json:"requestId,omitempty" query:"X-Request-ID"`
 }
 
